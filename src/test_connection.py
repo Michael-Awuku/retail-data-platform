@@ -12,7 +12,7 @@ conn = psycopg2.connect(
     connect_timeout = 10,
 )
 cur = conn.cursor()
-cur.execute("Select count(*) from shop.customers;")
-print("customers: ", cur.fetchone()[0])
+cur.execute("Select current_database();")
+print("connected to: ", cur.fetchone()[0])
 cur.close()
 conn.close()
