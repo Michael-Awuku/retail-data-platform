@@ -25,3 +25,11 @@ addresses 465, customers 310, products 48, categories 8
 ### payments to orders integrity
 - Orphan payments (no matching order): 0
 - payments (1583) > orders (1500) because some orders have multiple payments
+
+### order_items: future-dated updated_at
+- Foung: N rows in shop.order_items have updated_at after today
+    (max = 2026-12-13)
+
+- Risk: a naive watermark would jump to the future date and skip genuinely new rows with earlier timestamps
+
+- Handling: the watermark is capped at the pipeline run start time, so future dates cannot move it forward. These rows are re-read on each run, and the upsert (ON CONFLICT) prevents duplicates.

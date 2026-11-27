@@ -63,6 +63,38 @@ def incremental_load(table):
         f"on conflict ({pk}) do update set {updates}, _loaded_at = now()"
     )
 
+    run_started = datetime.now(timezone.utc)
+    rows_read = 0
+    with warehouse_conn() as wh:
+        mark = get_watermark(wh, table) or EPOCH
+        newest = mark
+        log.info("start incremental load: %s, watermark=%s", table, mark)
+
+        with source_conn() as src:
+            src_cur = src.cursor(name=f"cur_{table}")  # server-side cursor
+            src_cur.itersize = CHUNK
+            src_cur.execute(
+                f"select {col_list} from shop.{table} "
+                f"where updated_at >= %s order by updated_at",
+                (mark,),
+            )
+            wh_cur = wh.cursor()
+            while True:
+                chunk = src_cur.fetchmany(CHUNK)
+                if not chunk:
+                    break
+                execute_values(wh_cur, upsert, chunk)
+                rows_read += len(chunk)
+                newest = max(newest, max(r[updated_idx] for r in chunk))
+            wh_cur.close()
+            src_cur.close()
+
+        new_mark = min(newest, run_started)
+        save_watermark(wh, table, new_mark)
+
+    log.info("done incremental load: %s, rows read=%d, rows loaded=%d, new watermark=%s",
+             table, rows_read, rows_read, new_mark)
+
     rows_read = 0
     with warehouse_conn() as wh:
         mark = get_watermark(wh, table) or EPOCH
