@@ -88,7 +88,7 @@ def incremental_load(table):
             wh_cur.close()
             src_cur.close()
 
-        save_watermark(wh, table, newest)
+        save_watermark(wh, table, min(newest, run_started))
 
     log.info("done incremental load: %s, rows read=%d, rows loaded=%d, new watermark=%s",
              table, rows_read, rows_read, newest)
@@ -114,3 +114,5 @@ def run_with_retry(table):
 if __name__ == "__main__":
     for table in TABLES:
         run_with_retry(table)
+
+        run_started = datetime.now(timezone.utc)
